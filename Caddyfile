@@ -1,0 +1,8 @@
+# Replace with your domain. Caddy gets and renews the HTTPS certificate automatically.
+training.example.com {
+	encode zstd gzip
+	request_body {
+		max_size 310MB
+	}
+	reverse_proxy app:3000
+}
