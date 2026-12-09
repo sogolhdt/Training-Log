@@ -57,13 +57,12 @@ The app must be served over **HTTPS** to install on an iPhone. Caddy takes care 
    ```bash
    cp .env.example .env
    ```
-   Edit `.env` and set a long `APP_PASSWORD`. Keep `COOKIE_SECURE=true`.
-3. Put your domain in `Caddyfile` in place of `training.example.com`.
-4. The container runs as uid 1000, so create the data folder with that owner:
+   Edit `.env`: set `DOMAIN` to your domain and a long `APP_PASSWORD`. Keep `COOKIE_SECURE=true`.
+3. The container runs as uid 1000, so create the data folder with that owner:
    ```bash
    mkdir -p data && sudo chown 1000:1000 data
    ```
-5. Start everything:
+4. Start everything:
    ```bash
    docker compose up -d --build
    ```

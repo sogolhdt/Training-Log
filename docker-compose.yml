@@ -22,6 +22,8 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN in .env}
     depends_on:
       - app
 
