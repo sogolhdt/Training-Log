@@ -1,4 +1,4 @@
-import Database from 'better-sqlite3';
+import { DatabaseSync } from 'node:sqlite';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -34,9 +34,8 @@ export type Store = ReturnType<typeof openStore>;
 
 export function openStore(dataDir: string) {
   fs.mkdirSync(path.join(dataDir, 'media'), { recursive: true });
-  const db = new Database(path.join(dataDir, 'app.db'));
-  db.pragma('journal_mode = WAL');
-  db.pragma('foreign_keys = ON');
+  const db = new DatabaseSync(path.join(dataDir, 'app.db'));
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
 
   db.exec(`
     CREATE TABLE IF NOT EXISTS docs (
@@ -63,12 +62,29 @@ export function openStore(dataDir: string) {
   `);
 
   const maxSeq = db.prepare('SELECT COALESCE(MAX(seq), 0) AS s FROM docs');
-  const getDoc = db.prepare<[string], DocRow>('SELECT * FROM docs WHERE id = ?');
+  const getDocStmt = db.prepare('SELECT * FROM docs WHERE id = ?');
+  const getDoc = { get: (id: string) => getDocStmt.get(id) as DocRow | undefined };
   const upsertDoc = db.prepare(
     `INSERT INTO docs (id, type, data, updated_at, deleted, seq) VALUES (@id, @type, @data, @updated_at, @deleted, @seq)
      ON CONFLICT(id) DO UPDATE SET type=excluded.type, data=excluded.data, updated_at=excluded.updated_at, deleted=excluded.deleted, seq=excluded.seq`
   );
-  const since = db.prepare<[number], DocRow>('SELECT * FROM docs WHERE seq > ? ORDER BY seq LIMIT 2000');
+  const sinceStmt = db.prepare('SELECT * FROM docs WHERE seq > ? ORDER BY seq LIMIT 2000');
+  const since = { all: (cursor: number) => sinceStmt.all(cursor) as unknown as DocRow[] };
+
+  /** Run fn inside a transaction (node:sqlite has no transaction helper). */
+  const transaction =
+    <A extends unknown[], R>(fn: (...args: A) => R) =>
+    (...args: A): R => {
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const r = fn(...args);
+        db.exec('COMMIT');
+        return r;
+      } catch (e) {
+        db.exec('ROLLBACK');
+        throw e;
+      }
+    };
 
   const toDoc = (r: DocRow): SyncDoc => ({
     id: r.id,
@@ -79,8 +95,8 @@ export function openStore(dataDir: string) {
   });
 
   /** Apply client changes (last write wins on updatedAt) and return everything newer than `cursor`. */
-  const sync = db.transaction((cursor: number, changes: SyncDoc[]) => {
-    let seq = (maxSeq.get() as { s: number }).s;
+  const sync = transaction((cursor: number, changes: SyncDoc[]) => {
+    let seq = Number((maxSeq.get() as { s: number }).s);
     const rejected: DocRow[] = [];
     for (const c of changes) {
       const existing = getDoc.get(c.id);
@@ -105,17 +121,16 @@ export function openStore(dataDir: string) {
     return { changes: [...rows, ...extra].map(toDoc), cursor: next, more: rows.length === 2000 };
   });
 
+  const mediaGet = db.prepare('SELECT * FROM media WHERE id = ?');
   const media = {
-    get: db.prepare<[string], MediaRow>('SELECT * FROM media WHERE id = ?'),
+    get: { get: (id: string) => mediaGet.get(id) as MediaRow | undefined },
     insert: db.prepare('INSERT OR REPLACE INTO media (id, mime, file, size, created_at) VALUES (?, ?, ?, ?, ?)'),
     remove: db.prepare('DELETE FROM media WHERE id = ?'),
   };
 
   const sessions = {
     insert: db.prepare('INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?, ?, ?)'),
-    valid: db.prepare<[string, number], { token_hash: string }>(
-      'SELECT token_hash FROM sessions WHERE token_hash = ? AND expires_at > ?'
-    ),
+    valid: db.prepare('SELECT token_hash FROM sessions WHERE token_hash = ? AND expires_at > ?'),
     remove: db.prepare('DELETE FROM sessions WHERE token_hash = ?'),
     purge: db.prepare('DELETE FROM sessions WHERE expires_at <= ?'),
   };

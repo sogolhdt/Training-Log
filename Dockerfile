@@ -1,6 +1,5 @@
 # ---- build ----
-FROM node:22-bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends python3 make g++ && rm -rf /var/lib/apt/lists/*
+FROM node:24-bookworm-slim AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 COPY client/package.json client/
@@ -8,11 +7,11 @@ COPY server/package.json server/
 RUN npm ci
 COPY . .
 RUN npm run build
-# Production dependencies only (better-sqlite3 is compiled for this image)
+# Production dependencies only
 RUN npm ci --omit=dev --workspace server --include-workspace-root=false
 
 # ---- run ----
-FROM node:22-bookworm-slim
+FROM node:24-bookworm-slim
 ENV NODE_ENV=production DATA_DIR=/data PORT=3000
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules

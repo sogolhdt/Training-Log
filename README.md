@@ -15,7 +15,7 @@ A personal gym training log that installs on your phone as an app (PWA). It has 
 ```
 client/   React + Vite + TypeScript PWA
           IndexedDB (Dexie) stores everything on the device first; a service worker caches the app
-server/   Fastify + SQLite (better-sqlite3)
+server/   Fastify + SQLite (built into Node, nothing to compile)
           /api/sync    last-write-wins document sync with a cursor
           /api/media   photo/video upload and streaming (with range requests, which iOS needs for video)
           /api/login   one password, httpOnly session cookie, rate-limited
@@ -76,7 +76,7 @@ git pull && docker compose up -d --build
 
 ### Without Docker
 
-Install Node 22 and run `npm ci && npm run build`. Then start `node server/dist/index.js` with the variables from `.env`, using systemd or pm2, behind any reverse proxy that handles HTTPS. Set the proxy's upload limit to at least 310 MB.
+Install Node 22.13 or newer (24 recommended) and run `npm ci && npm run build`. Then start `node server/dist/index.js` with the variables from `.env`, using systemd or pm2, behind any reverse proxy that handles HTTPS. Set the proxy's upload limit to at least 310 MB.
 
 ### Backups
 
